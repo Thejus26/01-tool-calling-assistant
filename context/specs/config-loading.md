@@ -65,3 +65,7 @@ def load_settings(
 ## Deviations (fill in after implementation)
 | ID | Spec said | What was done | Why |
 |---|---|---|---|
+| D-01 | `MODEL_NAME` / `LLM_API_KEY` "missing or empty" raise `ConfigError` | Values are stripped first, so whitespace-only counts as empty; surrounding whitespace is removed from kept values | A stray space in `.env` should not produce a key or model name that looks set but is invalid. |
+| D-02 | Numeric parse failures raise `ConfigError` | A blank optional number (`MAX_ITERATIONS=`) falls back to the default instead of raising | A half-edited `.env` with an empty value should behave like an unset variable. |
+| D-03 | Timeouts must be `> 0` | Non-finite timeouts (`nan`, `inf`) raise `ConfigError` ("must be a finite number"); non-numeric timeouts say "must be a number" | `inf` passes `> 0` but would mean "never time out", which breaks the every-call-has-a-timeout rule. |
+| D-04 | Example messages for the five error cases | Those five messages are produced exactly; the timeout parse error wording ("must be a number, got ...") is new since the spec only showed the integer case | The spec gave no example for a non-numeric timeout. |
