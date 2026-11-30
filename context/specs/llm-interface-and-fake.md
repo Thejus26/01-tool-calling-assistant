@@ -116,3 +116,6 @@ Real provider client (5.1), tool registry (3.1), loop (4.x), streaming.
 ## Deviations (fill in after implementation)
 | ID | Spec said | What was done | Why |
 |---|---|---|---|
+| D-01 | Assistant rule only forbids `tool_results`; silent on an empty assistant message | Kept: `Message.assistant()` and `LLMResponse()` with no text and no requests are allowed, pinned by tests | Task 4.3 owns "handle an empty model response"; rejecting here would hide it from the loop |
+| D-02 | `Message`/`LLMResponse` are frozen dataclasses with tuple fields; coercion only in the factory classmethods | `__post_init__` on both coerces `tool_requests`/`tool_results` to tuples on direct construction | Real client (5.1) builds `LLMResponse(...)` directly; avoids a mutable list inside a frozen object |
+| D-03 | `FakeLLMFactory` alias unspecified | Defined in `tests/fakes.py` and imported from there | Avoid importing from `conftest.py` |
