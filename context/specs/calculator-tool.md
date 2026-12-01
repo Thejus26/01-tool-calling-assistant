@@ -78,3 +78,6 @@ Named constants (`pi`), functions (`sqrt`), units, symbolic math, variables.
 ## Deviations (fill in after implementation)
 | ID | Spec said | What was done | Why |
 |---|---|---|---|
+| D-01 | Limits: length, exponent <= 100, finite result | Added `MAX_RESULT_BITS = 2048`: integer results wider than this raise `ToolExecutionError("Result is too large.")`, and `**` pre-checks `bit_length * exponent` before computing | `((9**100)**100)**100` passes the exponent cap but builds a huge integer; the cap bounds memory and time |
+| D-02 | Non-finite results raise `ToolExecutionError` | Also reject a complex result (`(-8) ** 0.5`) with `ToolExecutionError("Result is not a real number.")` | Python returns `complex` there, which would break the `int \| float` contract |
+| D-03 | Syntax errors raise `InvalidArgumentsError` | `ValueError` (null bytes), `RecursionError` and `MemoryError` from `ast.parse` also map to `InvalidArgumentsError`; `OverflowError` maps to `ToolExecutionError` | Hostile strings must never crash the loop |

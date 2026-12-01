@@ -34,29 +34,29 @@ Each task is small enough for one branch (`feature/<spec-name>`) and one sitting
 
 ## Phase 0: Setup
 
-- [ ] **0.1 `project-scaffold`** (~1.0h)
+- [x] **0.1 `project-scaffold`** (~1.0h) · done 2026-11-30
   Create the `.venv`, `requirements.txt` (empty or minimal until D-1), `requirements-dev.txt` (pytest, ruff, mypy), `pyproject.toml`, `.gitignore`, `.env.example`, `src/assistant/__init__.py`, `tests/`.
   *Done when:* `pytest -q`, `ruff check .`, `ruff format --check .` and `mypy src` all run cleanly on the empty package, and `.env` is git-ignored.
 
 ## Phase 1: Foundations
 
-- [ ] **1.1 `errors-hierarchy`** (~1.0h) · depends on 0.1
+- [x] **1.1 `errors-hierarchy`** (~1.0h) · depends on 0.1 · done 2026-11-30
   `errors.py` with `AssistantError`, `ToolError` (`UnknownToolError`, `InvalidArgumentsError`, `ToolExecutionError`), `LLMError` (`APIError`, `LLMTimeoutError`), `MaxIterationsError`, `ConfigError`.
   *Done when:* every class is tested for inheritance and message formatting.
 
-- [ ] **1.2 `config-loading`** (~1.0h) · depends on 1.1
+- [x] **1.2 `config-loading`** (~1.0h) · depends on 1.1 · done 2026-11-30
   `config.py` loads `.env`, exposes `MODEL_NAME`, `MAX_ITERATIONS`, request timeouts. A missing API key raises `ConfigError` without echoing any value.
   *Done when:* tests cover defaults, overrides, and the missing-key error.
 
 ## Phase 2: Messages & LLM interface
 
-- [ ] **2.1 `llm-interface-and-fake`** (~1.5h) · depends on 1.1
+- [x] **2.1 `llm-interface-and-fake`** (~1.5h) · depends on 1.1 · done 2026-11-30
   Define the message, tool-request and response dataclasses and the `LLMClient` protocol in `llm.py`. Add `FakeLLM` in `tests/conftest.py` that replays scripted responses (a final answer, or a tool request then an answer).
   *Done when:* `FakeLLM` is usable in tests and the types pass `mypy --strict`.
 
 ## Phase 3: Tools
 
-- [ ] **3.1 `tool-registry`** (~2.0h) · depends on 1.1, D-4
+- [x] **3.1 `tool-registry`** (~2.0h) · depends on 1.1, D-4 · done 2026-12-01
   `tools/registry.py`: register a tool with its JSON schema, export schemas for the model, look up by name, validate arguments, run the tool, and convert any failure into a `ToolError`.
   *Done when:* tests cover a valid call, unknown tool, schema-invalid arguments, and a tool that raises.
 
@@ -165,12 +165,12 @@ flowchart LR
 
 | Phase | Tasks | Done |
 |---|---|---|
-| 0 Setup | 1 | 0 |
-| 1 Foundations | 2 | 0 |
-| 2 Messages & LLM interface | 1 | 0 |
-| 3 Tools | 3 | 0 |
+| 0 Setup | 1 | 1 |
+| 1 Foundations | 2 | 2 |
+| 2 Messages & LLM interface | 1 | 1 |
+| 3 Tools | 3 | 1 |
 | 4 Agent loop | 3 | 0 |
 | 5 Real LLM & CLI | 3 | 0 |
 | 6 Third tool & hardening | 4 | 0 |
 | 7 Wrap-up | 2 | 0 |
-| **Total** | **19** | **0** |
+| **Total** | **19** | **5** |
