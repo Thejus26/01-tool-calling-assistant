@@ -62,3 +62,9 @@ Concrete tools (3.2, 3.3, 6.1), truncating long output (6.4), timeouts for pure-
 ## Deviations (fill in after implementation)
 | ID | Spec said | What was done | Why |
 |---|---|---|---|
+| D-01 | `__contains__(self, name: str)` | Parameter typed `object` | Matches the `Container` protocol so `mypy --strict` accepts the override; behavior is identical. |
+| D-02 | Validation message format unspecified for nested paths | Errors on a named argument are prefixed `argument 'a': `; each message is collapsed to one line and capped at 200 chars | Keeps the text model-readable and stops a huge bad value being echoed back into the history. |
+| D-03 | Unknown-tool message uses the raw name; tool exception text embedded verbatim | The unknown name (and `tool_name` on that error), the argument path and `str(exc)` go through the same collapse-and-cap helper (`_clip`); a non-`str` name is treated as unknown | The name and exception text can be huge, multi-line or non-hashable, and they are fed back to the model. Short messages are unchanged. |
+| D-04 | Not specified | `register` stores a deep copy of `parameters`; `schemas()` returns copies | Later edits to a caller's or provider adapter's dict cannot change what `execute` validates. |
+| D-05 | Not specified | A failure while validating (e.g. a dangling `$ref` that `check_schema` accepts) becomes `ToolExecutionError("Tool 'x' has an unusable schema: <ExcType>.")` | Keeps the "only `ToolError` escapes `execute`" contract; it is a schema bug, not the model's mistake. |
+| D-06 | Name rule `^[a-zA-Z0-9_-]{1,64}$` | Applied with `fullmatch` | `$` in `match` also accepts a trailing newline. |
