@@ -64,3 +64,8 @@ Handling `ToolError`, iteration cap, rollback on failure (4.3); logging (6.2); t
 ## Deviations (fill in after implementation)
 | ID | Spec said | What was done | Why |
 |---|---|---|---|
+| D1 | Update `test_agent_core.py` for the new constructor | Also replaced `test_no_tools_are_sent_yet` with `test_registry_schemas_are_sent` and `test_empty_registry_sends_no_tools` | The old test asserted `tools == ()`, which no longer describes the behavior; the loop now forwards `registry.schemas()`. |
+| D2 | `assert_history_valid` checks assistant requests are followed by a matching tool message | Also rejects a tool message with no preceding request, and added 5 tests of the helper itself | A validity helper that is never tested can silently pass bad histories. |
+| D4 | Loop appends the assistant turn, then dispatches, then appends the tool message | `_dispatch` runs first; the assistant turn and tool message are then appended together (order in history unchanged). Added `test_failing_tool_leaves_history_valid_and_agent_reusable`. | Review W1: a raising tool left an assistant turn with tool requests and no results, which breaks the next `run()`. Note for 4.3: a failed turn still leaves its user message in the history (two user messages in a row on the next `run`); a checkpoint/rollback in `run` would cover that and a failing first `send`. |
+| D5 | Helper tests | Helper tests use `match=` on each `pytest.raises`; added swapped-order and non-tool-message-after-requests tests | Review S1-S3: bare `AssertionError` could pass for the wrong reason, and two helper branches were untested. |
+| D3 | Tests 1-8 | Added `test_history_is_valid_after_several_runs` (two `run` calls on one agent) | Confirms the history stays valid across runs, not just within one. |

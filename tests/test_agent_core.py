@@ -5,20 +5,39 @@ from __future__ import annotations
 import pytest
 
 from assistant.agent import DEFAULT_SYSTEM_PROMPT, Agent
-from assistant.models import Message
-from tests.fakes import FakeLLMFactory, text_response, tool_request, tool_response
+from assistant.models import Message, ToolSchema
+from assistant.tools.registry import ToolRegistry
+from tests.fakes import FakeLLMFactory, text_response
+
+
+def _registry_with_echo() -> ToolRegistry:
+    registry = ToolRegistry()
+    registry.register(
+        ToolSchema(
+            name="echo",
+            description="Return the text unchanged.",
+            parameters={
+                "type": "object",
+                "properties": {"text": {"type": "string"}},
+                "required": ["text"],
+                "additionalProperties": False,
+            },
+        ),
+        lambda text: text,
+    )
+    return registry
 
 
 def test_direct_answer_returns_scripted_text(make_fake_llm: FakeLLMFactory) -> None:
     fake = make_fake_llm([text_response("hello there")])
-    agent = Agent(fake)
+    agent = Agent(fake, ToolRegistry())
 
     assert agent.run("hi") == "hello there"
     assert len(fake.calls) == 1
 
 
 def test_history_holds_user_then_assistant(make_fake_llm: FakeLLMFactory) -> None:
-    agent = Agent(make_fake_llm([text_response("hello there")]))
+    agent = Agent(make_fake_llm([text_response("hello there")]), ToolRegistry())
 
     agent.run("hi")
 
@@ -27,7 +46,7 @@ def test_history_holds_user_then_assistant(make_fake_llm: FakeLLMFactory) -> Non
 
 def test_second_run_sends_full_earlier_history(make_fake_llm: FakeLLMFactory) -> None:
     fake = make_fake_llm([text_response("one"), text_response("two")])
-    agent = Agent(fake)
+    agent = Agent(fake, ToolRegistry())
 
     agent.run("first")
     agent.run("second")
@@ -43,7 +62,7 @@ def test_second_run_sends_full_earlier_history(make_fake_llm: FakeLLMFactory) ->
 def test_default_system_prompt_is_sent(make_fake_llm: FakeLLMFactory) -> None:
     fake = make_fake_llm([text_response("ok")])
 
-    Agent(fake).run("hi")
+    Agent(fake, ToolRegistry()).run("hi")
 
     assert fake.calls[0].system == DEFAULT_SYSTEM_PROMPT
 
@@ -51,21 +70,31 @@ def test_default_system_prompt_is_sent(make_fake_llm: FakeLLMFactory) -> None:
 def test_custom_system_prompt_overrides_default(make_fake_llm: FakeLLMFactory) -> None:
     fake = make_fake_llm([text_response("ok")])
 
-    Agent(fake, system_prompt="Be terse.").run("hi")
+    Agent(fake, ToolRegistry(), system_prompt="Be terse.").run("hi")
 
     assert fake.calls[0].system == "Be terse."
 
 
-def test_no_tools_are_sent_yet(make_fake_llm: FakeLLMFactory) -> None:
+def test_registry_schemas_are_sent(make_fake_llm: FakeLLMFactory) -> None:
+    fake = make_fake_llm([text_response("ok")])
+    registry = _registry_with_echo()
+
+    Agent(fake, registry).run("hi")
+
+    assert fake.calls[0].tools == tuple(registry.schemas())
+    assert [schema.name for schema in fake.calls[0].tools] == ["echo"]
+
+
+def test_empty_registry_sends_no_tools(make_fake_llm: FakeLLMFactory) -> None:
     fake = make_fake_llm([text_response("ok")])
 
-    Agent(fake).run("hi")
+    Agent(fake, ToolRegistry()).run("hi")
 
     assert fake.calls[0].tools == ()
 
 
 def test_reset_empties_history(make_fake_llm: FakeLLMFactory) -> None:
-    agent = Agent(make_fake_llm([text_response("ok")]))
+    agent = Agent(make_fake_llm([text_response("ok")]), ToolRegistry())
     agent.run("hi")
 
     agent.reset()
@@ -74,7 +103,7 @@ def test_reset_empties_history(make_fake_llm: FakeLLMFactory) -> None:
 
 
 def test_history_is_an_immutable_snapshot(make_fake_llm: FakeLLMFactory) -> None:
-    agent = Agent(make_fake_llm([text_response("ok")]))
+    agent = Agent(make_fake_llm([text_response("ok")]), ToolRegistry())
     agent.run("hi")
 
     snapshot = agent.history
@@ -90,19 +119,10 @@ def test_empty_input_raises_and_leaves_history_unchanged(
     make_fake_llm: FakeLLMFactory, bad_input: str
 ) -> None:
     fake = make_fake_llm([text_response("never used")])
-    agent = Agent(fake)
+    agent = Agent(fake, ToolRegistry())
 
     with pytest.raises(ValueError):
         agent.run(bad_input)
 
     assert agent.history == ()
     assert fake.calls == []
-
-
-def test_tool_request_raises_not_implemented(make_fake_llm: FakeLLMFactory) -> None:
-    # Placeholder test: deleted in task 4.2 when tool dispatch lands.
-    fake = make_fake_llm([tool_response(tool_request("calculator", {"expression": "1+1"}))])
-    agent = Agent(fake)
-
-    with pytest.raises(NotImplementedError):
-        agent.run("what is 1+1?")

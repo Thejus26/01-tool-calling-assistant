@@ -63,3 +63,25 @@ def tool_response(*requests: ToolRequest, text: str = "") -> LLMResponse:
 def tool_request(name: str, arguments: dict[str, Any], id: str = "call_1") -> ToolRequest:
     """Build a ToolRequest with a default ID."""
     return ToolRequest(id=id, name=name, arguments=arguments)
+
+
+def assert_history_valid(history: Sequence[Message]) -> None:
+    """Assert every assistant tool request is answered by the next message, in order.
+
+    An assistant message with N tool requests must be followed immediately by one tool
+    message with N results whose IDs match the requests in the same order. A tool message
+    with no preceding request is also invalid.
+    """
+    for index, message in enumerate(history):
+        if message.role == "assistant" and message.tool_requests:
+            assert index + 1 < len(history), f"message {index}: tool requests with no results"
+            reply = history[index + 1]
+            assert reply.role == "tool", f"message {index + 1}: expected a tool message"
+            request_ids = [request.id for request in message.tool_requests]
+            result_ids = [result.tool_request_id for result in reply.tool_results]
+            assert result_ids == request_ids, f"message {index + 1}: {result_ids} != {request_ids}"
+        elif message.role == "tool":
+            previous = history[index - 1] if index > 0 else None
+            assert previous is not None and previous.tool_requests, (
+                f"message {index}: tool message without a preceding tool request"
+            )
