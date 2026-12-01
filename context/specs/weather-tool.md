@@ -73,3 +73,9 @@ Forecasts beyond "current", caching, location disambiguation (country filters), 
 ## Deviations (fill in after implementation)
 | ID | Spec said | What was done | Why |
 |---|---|---|---|
+| D-01 | Confirm the forecast `current` field names in the docs | Used `temperature_2m`, `relative_humidity_2m`, `wind_speed_10m`, `weather_code` as the keys inside `current`. The docs page lists these variable names but shows no `current` JSON example, so the key names are **not verified against a live response**. | Docs only show an hourly example. Confirm with one manual live call before 5.3. |
+| D-02 | Geocoding "no match" shape | Treats a missing `results` key and an empty list identically as "No location found". | The docs do not say which one Open-Meteo returns. |
+| D-03 | Wind unit | Output always says `km/h` (the documented default) and no `wind_speed_unit` is sent. | Keeps the request minimal. |
+| D-04 | `units` validated only by the registry | `get_weather` also raises `InvalidArgumentsError` when called directly with a bad `units` (any non-string or unknown value) or a blank, non-string or unencodable `city`. | Defence in depth; the function is public. |
+| D-05 | "Never trusts the response shape: missing keys or wrong types" | Also rejects NaN/Infinity, ints too large for a float, and out-of-range values (lat ±90, lon ±180, humidity 0-100, wind 0-500 km/h, temperature ±200, weather code 0-999). Server-supplied name and country are stripped and clipped to 100 chars; an empty name is rejected. Deeply nested JSON (`RecursionError`) and `httpx.InvalidURL` map to `ToolExecutionError`. | Code review of 3.3 (W1, W2, S2, S3): `json` accepts NaN/Infinity and huge ints, which otherwise leak `OverflowError` or print `nan °C`. |
+| D-06 | `city` passed as given | `city` is stripped before the geocoding request. | Whitespace-only or padded input should not hit the API. |
