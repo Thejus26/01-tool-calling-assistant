@@ -62,3 +62,6 @@ Retries (6.3), logging (6.2), truncating long tool output (6.4).
 ## Deviations (fill in after implementation)
 | ID | Spec said | What was done | Why |
 |---|---|---|---|
+| D1 | Empty reply = no text and no tool requests | Whitespace-only text also counts as empty (`text.strip()`) | A reply of spaces is no more an answer than an empty string |
+| D2 | `agent.py` modified, `tests/test_agent_guards.py` added | Also updated `tests/test_agent_dispatch.py::test_failing_tool_leaves_history_valid_and_agent_reusable` | It asserted that `ToolError` propagates, which 4.3 intentionally changes; it now asserts the error result reaches the model |
+| D3 | Loop described as one `run` body | Split into `run` (rollback wrapper) and `_loop` (iterations) | Keeps the `except BaseException` rollback separate from the loop logic |

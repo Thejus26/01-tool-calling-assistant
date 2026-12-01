@@ -1,4 +1,4 @@
-"""Tests for tool dispatch in the Agent loop (ToolError handling itself arrives in 4.3)."""
+"""Tests for tool dispatch in the Agent loop (error handling and guards: test_agent_guards.py)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from typing import Any
 import pytest
 
 from assistant.agent import Agent
-from assistant.errors import ToolError
 from assistant.models import Message, ToolResult, ToolSchema
 from assistant.tools.registry import ToolRegistry
 from tests.fakes import (
@@ -203,20 +202,18 @@ def test_failing_tool_leaves_history_valid_and_agent_reusable(
         [
             tool_response(tool_request("echo", {"text": "a"}, id="r1")),
             text_response("recovered"),
+            text_response("still fine"),
         ]
     )
     agent = Agent(fake, registry)
 
-    # ToolError handling is task 4.3, so the error still propagates here.
-    with pytest.raises(ToolError):
-        agent.run("first")
-
-    # Nothing from the failed turn but the user message: no dangling tool request.
-    assert agent.history == (Message.user("first"),)
+    # Since 4.3 the ToolError becomes an error result for the model instead of propagating.
+    assert agent.run("first") == "recovered"
     assert_history_valid(agent.history)
+    assert agent.history[2].tool_results[0].is_error
 
-    # A dangling assistant turn would break the next call; the agent keeps working.
-    assert agent.run("second") == "recovered"
+    # The agent keeps working on the same conversation.
+    assert agent.run("second") == "still fine"
     assert_history_valid(agent.history)
 
 
