@@ -45,3 +45,9 @@ Automated live tests beyond the two in 5.1, benchmarking, cost tracking.
 ## Deviations (fill in after implementation)
 | ID | Spec said | What was done | Why |
 |---|---|---|---|
+| D1 | Question 4 ends with an `is_error` tool result "visible in the `-v` log" | The error result is visible only in the model's reply (`Error: Division by zero.`); the `is_error` flag, tool arguments and tool results are not logged | Structured logging is task 6.2 and was not built here. Recorded as surprise 5 |
+| D2 | Question 4 is run as written | Run twice: as written (the model skipped the tool, 1 LLM call) and with a forcing prompt ("Use the calculator tool to compute 10 / 0 ...") | As written, the model answered without the tool, so the error path was not reached. Both runs are kept in the transcript |
+| D3 | "Fixes for any bug found, each in its own small commit with a regression test" | No code changed. The wrong-city result (Kochi, Japan) is left open and written up | The cause is `count=1` geocoding with no country input; a fix changes the tool schema, which is a new feature. Added to the roadmap follow-ups |
+| D4 | Questions 2 and 3 as first run | Re-run with the full request lines (geocoding and forecast URLs) so the arguments are evidenced; the new runs replace the first captures | The first log omitted the geocoding request and the `temperature_unit=fahrenheit` line |
+| D5 | Not specified: environment | `.env` `MODEL_NAME` corrected from `Learning key` (the key's console name) to `openai/gpt-oss-120b` | The first attempt failed with HTTP 404 and exit 3 (surprise 1) |
+| D6 | Surprises copied into the README "Notes" section | Kept in `docs/live-demo-transcripts.md` for now | Finalising the README is task 7.2 |

@@ -126,6 +126,17 @@ Each task is small enough for one branch (`feature/<spec-name>`) and one sitting
 
 ---
 
+## Follow-ups found during the live demo (5.3, 2026-12-02)
+
+Not scheduled. Pick them up when a task touches the same code, or add a task.
+
+- **Ambiguous city names** (`tools/weather.py`): the geocoder is called with `count=1`, so "Kochi" resolves to Kochi, Japan, not Kochi, India. Options: an optional `country` argument, or return the top few matches and let the model choose. Needs a schema change plus `httpx.MockTransport` tests.
+- **Force UTF-8 on redirected output** (`cli.py`): cp1252 replaces characters it cannot encode (probably narrow no-break spaces; not verified) with `?`. Reconfigure to UTF-8, or document `PYTHONUTF8=1`.
+- **Model output formatting**: answers contain LaTeX (`\( \times \)`) and markdown bold in a terminal. A system-prompt tweak ("plain text only") could address it.
+- Tool arguments, results and the `is_error` flag are not logged: this is task 6.2.
+
+---
+
 ## Dependency Overview
 
 ```mermaid
