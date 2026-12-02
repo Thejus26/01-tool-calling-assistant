@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
 import os
 import subprocess
@@ -34,6 +35,7 @@ def _isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         "MAX_ITERATIONS",
         "LLM_TIMEOUT_S",
         "TOOL_TIMEOUT_S",
+        "SEARCH_API_KEY",  # a real key in the shell would add a third tool
         # a real httpx.Client reads these when it is built
         "SSL_CERT_FILE",
         "SSL_CERT_DIR",
@@ -377,12 +379,67 @@ def test_no_environment_at_all_returns_config_error(capsys: pytest.CaptureFixtur
     assert captured.err.startswith("Error: ")
 
 
-def test_build_default_registry_names() -> None:
-    """build_default_registry registers exactly calculator and get_weather."""
-    settings = Settings(model_name="fake-model", api_key=SENTINEL_KEY)
+@pytest.mark.parametrize(
+    ("search_api_key", "expected"),
+    [
+        (None, ["calculator", "get_weather"]),
+        ("", ["calculator", "get_weather"]),
+        ("tvly-test-456", ["calculator", "get_weather", "web_search"]),
+    ],
+)
+def test_build_default_registry_names(search_api_key: str | None, expected: list[str]) -> None:
+    """web_search is registered only when a search key is configured."""
+    settings = Settings(
+        model_name="fake-model", api_key=SENTINEL_KEY, search_api_key=search_api_key
+    )
     with httpx.Client() as http:
         registry = build_default_registry(settings, http)
-    assert registry.names() == ["calculator", "get_weather"]
+    assert registry.names() == expected
+    assert "tvly-test-456" not in json.dumps([s.parameters for s in registry.schemas()])
+
+
+def test_build_default_registry_fails_loudly_on_a_blank_search_key() -> None:
+    """A blank key is normalised to None by load_settings; passed directly it is an error."""
+    settings = Settings(model_name="fake-model", api_key=SENTINEL_KEY, search_api_key="   ")
+    with httpx.Client() as http, pytest.raises(ConfigError, match="SEARCH_API_KEY"):
+        build_default_registry(settings, http)
+
+
+@pytest.mark.usefixtures("valid_env")
+def test_search_key_in_the_environment_adds_web_search_through_main(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SEARCH_API_KEY in the environment reaches the registry the CLI builds."""
+    monkeypatch.setenv("SEARCH_API_KEY", "tvly-test-456")
+    fake_llm = FakeLLM([text_response("done")])
+    monkeypatch.setattr(cli, "build_llm_client", lambda _s: fake_llm)
+
+    assert cli.main(["hi"]) == cli.EXIT_OK
+    assert [tool.name for tool in fake_llm.calls[0].tools] == [
+        "calculator",
+        "get_weather",
+        "web_search",
+    ]
+
+
+@pytest.mark.usefixtures("valid_env")
+def test_unusable_search_key_is_a_clean_config_error(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    http_clients: list[httpx.Client],
+) -> None:
+    """A search key that cannot be sent as a header exits 2 without echoing it."""
+    monkeypatch.setenv("SEARCH_API_KEY", "tvly-…QWERTY")
+    monkeypatch.setattr(cli, "build_llm_client", lambda _s: FakeLLM([]))
+
+    code = cli.main(["hi"])
+    captured = capsys.readouterr()
+
+    assert code == cli.EXIT_CONFIG
+    assert captured.out == ""
+    assert captured.err.startswith("Error: SEARCH_API_KEY")
+    assert "QWERTY" not in captured.err
+    assert http_clients[0].is_closed
 
 
 @pytest.mark.usefixtures("valid_env")

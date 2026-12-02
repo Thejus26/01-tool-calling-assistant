@@ -16,13 +16,14 @@ DEFAULT_TOOL_TIMEOUT_S = 10.0
 
 @dataclass(frozen=True)
 class Settings:
-    """Immutable assistant settings. The API key is never shown in `repr`."""
+    """Immutable assistant settings. The API keys are never shown in `repr`."""
 
     model_name: str
     api_key: str | None = field(default=None, repr=False)
     max_iterations: int = DEFAULT_MAX_ITERATIONS
     llm_timeout_s: float = DEFAULT_LLM_TIMEOUT_S
     tool_timeout_s: float = DEFAULT_TOOL_TIMEOUT_S
+    search_api_key: str | None = field(default=None, repr=False)  # optional: enables web_search
 
 
 def _required(env: Mapping[str, str], name: str) -> str:
@@ -83,9 +84,12 @@ def load_settings(
     else:
         api_key = env.get("LLM_API_KEY", "").strip() or None
 
+    search_api_key = env.get("SEARCH_API_KEY", "").strip() or None
+
     return Settings(
         model_name=model_name,
         api_key=api_key,
+        search_api_key=search_api_key,
         max_iterations=_parse_int(env, "MAX_ITERATIONS", DEFAULT_MAX_ITERATIONS, minimum=1),
         llm_timeout_s=_parse_positive_float(env, "LLM_TIMEOUT_S", DEFAULT_LLM_TIMEOUT_S),
         tool_timeout_s=_parse_positive_float(env, "TOOL_TIMEOUT_S", DEFAULT_TOOL_TIMEOUT_S),

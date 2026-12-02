@@ -26,7 +26,7 @@ Each task is small enough for one branch (`feature/<spec-name>`) and one sitting
 |---|---|---|---|
 | D-1 | LLM provider and model | 5.1 (also decides `requirements.txt`) | **Decided 2026-12-01: Groq (free tier) via `httpx`, OpenAI-compatible API. Default model `openai/gpt-oss-120b` (the 5.1 research found `llama-3.3-70b-versatile` past its shutdown date; still to be confirmed by a live call).** (Options were Anthropic, OpenAI, or Ollama.) |
 | D-2 | Weather source | 3.3 | Proposed: Open-Meteo (free, no API key). |
-| D-3 | Web search source | 6.1 | Needs a search API, most have a key and free tier (e.g. Tavily, Brave). Alternative: swap for a simpler third tool such as a unit converter or current-time tool. |
+| D-3 | Web search source | 6.1 | **Decided 2026-12-02: Tavily (`web_search`, optional `SEARCH_API_KEY`, free tier of 1,000 credits per month per its docs); API facts and sources in `docs/web-search-api.md`.** (Options were Tavily, Brave, or the `convert_units` alternative.) |
 | D-4 | Argument validation library | 3.1 | `jsonschema` (validates the same JSON schema sent to the model) or `pydantic`. Proposed: `jsonschema`. |
 | D-5 | HTTP client | 3.3 | `httpx` (supports mock transports for offline tests). Proposed default. |
 

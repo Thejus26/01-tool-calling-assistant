@@ -1,6 +1,6 @@
 """Tests for `assistant.config`. All tests pass `env=` so no real `.env` or key is read."""
 
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, fields
 from typing import Any
 
 import pytest
@@ -131,6 +131,52 @@ def test_key_never_appears_in_repr() -> None:
     assert "api_key" not in repr(settings)
 
 
+SEARCH_KEY = "tvly-test-456"
+
+
+def test_search_api_key_is_optional_and_defaults_to_none() -> None:
+    """Without SEARCH_API_KEY the setting is None, and nothing else changes."""
+    settings = load_settings(_env())
+    assert settings.search_api_key is None
+
+
+@pytest.mark.parametrize("value", ["", "   ", "\t\n"])
+def test_blank_search_api_key_is_treated_as_unset(value: str) -> None:
+    """A blank SEARCH_API_KEY (an empty line in .env) must not enable the tool."""
+    assert load_settings(_env(SEARCH_API_KEY=value)).search_api_key is None
+
+
+def test_search_api_key_is_read_and_stripped() -> None:
+    """SEARCH_API_KEY is stripped and independent of LLM_API_KEY."""
+    settings = load_settings(_env(SEARCH_API_KEY=f"  {SEARCH_KEY} "))
+    assert settings.search_api_key == SEARCH_KEY
+    assert settings.api_key == FAKE_KEY
+
+
+def test_search_api_key_works_when_the_llm_key_is_not_required() -> None:
+    """A local model (no LLM key) can still use the search key."""
+    settings = load_settings(
+        {"MODEL_NAME": "m", "SEARCH_API_KEY": SEARCH_KEY}, require_api_key=False
+    )
+    assert settings.api_key is None
+    assert settings.search_api_key == SEARCH_KEY
+
+
+def test_search_api_key_never_appears_in_repr() -> None:
+    """Both keys are hidden from repr and str of Settings."""
+    settings = load_settings(_env(SEARCH_API_KEY=SEARCH_KEY))
+    for text in (repr(settings), str(settings)):
+        assert SEARCH_KEY not in text
+        assert FAKE_KEY not in text
+        assert "search_api_key" not in text
+
+
+def test_search_api_key_is_the_last_field_so_positional_use_is_not_shifted() -> None:
+    """New optional settings go last: `Settings(name, key, 5)` must still mean max_iterations."""
+    assert [f.name for f in fields(Settings)][-1] == "search_api_key"
+    assert Settings("m", "k", 5).max_iterations == 5
+
+
 @pytest.mark.parametrize(
     "env",
     [
@@ -188,6 +234,7 @@ def test_none_env_reads_os_environ_and_loads_dotenv_without_override(
     # Keep the test hermetic: a shell that already exports these must not change the result.
     monkeypatch.delenv("LLM_TIMEOUT_S", raising=False)
     monkeypatch.delenv("TOOL_TIMEOUT_S", raising=False)
+    monkeypatch.delenv("SEARCH_API_KEY", raising=False)
 
     settings = load_settings()
 
