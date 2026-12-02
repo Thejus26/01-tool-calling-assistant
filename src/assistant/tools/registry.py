@@ -6,9 +6,7 @@ model's arguments against the tool's JSON Schema and converts every failure into
 """
 
 import copy
-import logging
 import re
-import time
 from collections.abc import Callable
 from typing import Any
 
@@ -22,8 +20,6 @@ from assistant.errors import (
     UnknownToolError,
 )
 from assistant.models import ToolSchema
-
-logger = logging.getLogger(__name__)
 
 ToolFunction = Callable[..., str]
 """A tool implementation, called with the validated arguments as keyword arguments."""
@@ -119,7 +115,6 @@ class ToolRegistry:
                 f"Invalid arguments for '{name}': {details}.", tool_name=name
             )
 
-        start = time.perf_counter()
         try:
             result = func(**arguments)
         except ToolError as exc:
@@ -130,8 +125,6 @@ class ToolRegistry:
             raise ToolExecutionError(
                 f"Tool '{name}' failed: {type(exc).__name__}: {_clip(str(exc))}", tool_name=name
             ) from exc
-        finally:
-            logger.info("tool=%s latency_ms=%.1f", name, (time.perf_counter() - start) * 1000)
 
         if not isinstance(result, str):
             raise ToolExecutionError(f"Tool '{name}' returned a non-text result.", tool_name=name)

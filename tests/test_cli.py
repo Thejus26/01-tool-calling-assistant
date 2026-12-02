@@ -485,7 +485,12 @@ def test_default_wiring_passes_max_iterations_to_the_agent(
 
     assert code == cli.EXIT_MAX_ITERATIONS
     assert len(fake_llm.calls) == 1
-    assert capsys.readouterr().err == "Error: Stopped after 1 model calls without a final answer.\n"
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    # Default verbosity (root level WARNING): the ERROR log line, then the CLI's own message.
+    log_line, error_line = captured.err.splitlines()
+    assert " ERROR assistant.agent run_failed error_type=MaxIterationsError" in log_line
+    assert error_line == "Error: Stopped after 1 model calls without a final answer."
 
 
 @pytest.mark.usefixtures("valid_env")

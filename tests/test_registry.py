@@ -1,6 +1,5 @@
 """Tests for `assistant.tools.registry`."""
 
-import logging
 from typing import Any
 
 import pytest
@@ -366,26 +365,3 @@ def test_keyboard_interrupt_is_not_swallowed() -> None:
     reg.register(NO_ARGS, raises_keyboard_interrupt)
     with pytest.raises(KeyboardInterrupt):
         reg.execute("no_args", {})
-
-
-# logging
-
-
-def test_logs_tool_name_and_latency_but_not_arguments(
-    registry: ToolRegistry, caplog: pytest.LogCaptureFixture
-) -> None:
-    with caplog.at_level(logging.INFO, logger="assistant.tools.registry"):
-        registry.execute("echo", {"text": "secret-value"})
-    assert "tool=echo" in caplog.text
-    assert "latency_ms=" in caplog.text
-    assert "secret-value" not in caplog.text
-
-
-def test_latency_is_logged_when_tool_fails(caplog: pytest.LogCaptureFixture) -> None:
-    reg = ToolRegistry()
-    reg.register(NO_ARGS, divide_by_zero)
-    with caplog.at_level(logging.INFO, logger="assistant.tools.registry"):
-        with pytest.raises(ToolExecutionError):
-            reg.execute("no_args", {})
-    assert "tool=no_args" in caplog.text
-    assert "latency_ms=" in caplog.text

@@ -38,7 +38,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "-v",
         "--verbose",
         action="store_true",
-        help="Enable debug logging to stderr.",
+        help=(
+            "Log every model and tool call (and debug details) to stderr. "
+            "Warnings and errors are always logged there."
+        ),
     )
     return parser
 
