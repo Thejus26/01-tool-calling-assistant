@@ -50,6 +50,7 @@ class ToolRegistry:
     """Registry of tools: JSON schemas for the model plus the functions that run them."""
 
     def __init__(self) -> None:
+        """Create an empty registry."""
         self._tools: dict[str, tuple[ToolSchema, Draft202012Validator, ToolFunction]] = {}
 
     def register(self, schema: ToolSchema, func: ToolFunction) -> None:
