@@ -56,3 +56,9 @@ Content filtering, classifier-based injection detection, human approval gates, s
 ## Deviations (fill in after implementation)
 | ID | Spec said | What was done | Why |
 |---|---|---|---|
+| D1 | `DEFAULT_MAX_TOOL_OUTPUT_CHARS` defined in `agent.py` | Defined in `config.py`; `agent.py` imports it (import it from `assistant.config`; it is not a declared re-export of `assistant.agent`) | `Settings` needs the default and `config.py` must not import from the agent |
+| D2 | Agent validates only `max_tool_output_chars >= 1` | Also made the attribute private (`_max_tool_output_chars`) and `truncate_tool_output` raises `ValueError` for a negative limit | A public attribute could be reassigned past the guard, and a negative slice drops the wrong end. `Agent.max_iterations` is still public (it predates this task and is out of scope) |
+| D3 | Config tests not specified in a module | Config cases live in `tests/test_config.py`, the rest in `tests/test_tool_output_handling.py` | One test module per source module |
+| D4 | README "Notes" section | Subsection added under the single existing "Notes" heading; extra limits listed; live experiment recorded as not run | The README has one Notes section; a duplicate heading was confusing and left the placeholder orphaned |
+| D5 | n/a (review S6, optional) | No `out_chars` / `truncated` field added to the `tool_call` log line | The line's format is asserted by tests from task 6.2 in `tests/test_logging.py` (full-line regexes at lines 70, 107, 786; suffix checks at 137, 207); left as a later change |
+| D6 | Deliverables list `agent.py`, `config.py`, the new test file and the README | Also edited `cli.py` (pass `max_tool_output_chars` to `Agent`), `.env.example` (document `MAX_TOOL_OUTPUT_CHARS`), `tests/test_cli.py` (wiring test, env scrub) | Without the wiring the variable would be parsed but never used |

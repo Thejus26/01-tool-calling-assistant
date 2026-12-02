@@ -10,6 +10,7 @@ from assistant.config import (
     DEFAULT_LLM_TIMEOUT_S,
     DEFAULT_MAX_ITERATIONS,
     DEFAULT_MAX_RETRIES,
+    DEFAULT_MAX_TOOL_OUTPUT_CHARS,
     DEFAULT_RETRY_BASE_DELAY_S,
     DEFAULT_TOOL_TIMEOUT_S,
     Settings,
@@ -36,6 +37,7 @@ def test_minimal_env_returns_defaults() -> None:
     assert settings.tool_timeout_s == DEFAULT_TOOL_TIMEOUT_S == 10.0
     assert settings.max_retries == DEFAULT_MAX_RETRIES == 3
     assert settings.retry_base_delay_s == DEFAULT_RETRY_BASE_DELAY_S == 1.0
+    assert settings.max_tool_output_chars == DEFAULT_MAX_TOOL_OUTPUT_CHARS == 4000
 
 
 def test_all_variables_set_returns_overrides_with_right_types() -> None:
@@ -47,8 +49,11 @@ def test_all_variables_set_returns_overrides_with_right_types() -> None:
             TOOL_TIMEOUT_S="3",
             MAX_RETRIES="2",
             RETRY_BASE_DELAY_S="0.5",
+            MAX_TOOL_OUTPUT_CHARS="250",
         )
     )
+    assert settings.max_tool_output_chars == 250
+    assert isinstance(settings.max_tool_output_chars, int)
     assert settings.max_retries == 2
     assert isinstance(settings.max_retries, int)
     assert settings.retry_base_delay_s == 0.5
@@ -118,13 +123,20 @@ def test_blank_optional_numbers_use_defaults() -> None:
             TOOL_TIMEOUT_S="",
             MAX_RETRIES=" ",
             RETRY_BASE_DELAY_S="",
+            MAX_TOOL_OUTPUT_CHARS=" ",
         )
     )
+    assert settings.max_tool_output_chars == DEFAULT_MAX_TOOL_OUTPUT_CHARS
     assert settings.max_iterations == DEFAULT_MAX_ITERATIONS
     assert settings.llm_timeout_s == DEFAULT_LLM_TIMEOUT_S
     assert settings.tool_timeout_s == DEFAULT_TOOL_TIMEOUT_S
     assert settings.max_retries == DEFAULT_MAX_RETRIES
     assert settings.retry_base_delay_s == DEFAULT_RETRY_BASE_DELAY_S
+
+
+def test_max_tool_output_chars_minimum_100_is_accepted() -> None:
+    """`MAX_TOOL_OUTPUT_CHARS=100` is the smallest valid value."""
+    assert load_settings(_env(MAX_TOOL_OUTPUT_CHARS="100")).max_tool_output_chars == 100
 
 
 def test_zero_retries_is_allowed() -> None:
@@ -153,6 +165,10 @@ def test_zero_retries_is_allowed() -> None:
         ("RETRY_BASE_DELAY_S", "abc", "RETRY_BASE_DELAY_S must be a number, got 'abc'."),
         ("RETRY_BASE_DELAY_S", "nan", "RETRY_BASE_DELAY_S must be a finite number, got 'nan'."),
         ("RETRY_BASE_DELAY_S", "inf", "RETRY_BASE_DELAY_S must be a finite number, got 'inf'."),
+        ("MAX_TOOL_OUTPUT_CHARS", "99", "MAX_TOOL_OUTPUT_CHARS must be at least 100."),
+        ("MAX_TOOL_OUTPUT_CHARS", "50", "MAX_TOOL_OUTPUT_CHARS must be at least 100."),
+        ("MAX_TOOL_OUTPUT_CHARS", "-1", "MAX_TOOL_OUTPUT_CHARS must be at least 100."),
+        ("MAX_TOOL_OUTPUT_CHARS", "abc", "MAX_TOOL_OUTPUT_CHARS must be an integer, got 'abc'."),
     ],
 )
 def test_bad_numbers_raise_with_variable_name(name: str, value: str, message: str) -> None:

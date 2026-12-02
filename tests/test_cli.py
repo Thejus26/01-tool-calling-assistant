@@ -19,6 +19,7 @@ from assistant.agent import Agent
 from assistant.config import Settings
 from assistant.errors import AssistantError, ConfigError, LLMError, MaxIterationsError
 from assistant.tools import build_default_registry
+from assistant.tools.calculator import MAX_EXPRESSION_LENGTH
 from assistant.tools.registry import ToolRegistry
 from tests.fakes import FakeLLM, text_response, tool_request, tool_response
 
@@ -37,6 +38,7 @@ def _isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         "TOOL_TIMEOUT_S",
         "MAX_RETRIES",
         "RETRY_BASE_DELAY_S",
+        "MAX_TOOL_OUTPUT_CHARS",
         "SEARCH_API_KEY",  # a real key in the shell would add a third tool
         # a real httpx.Client reads these when it is built
         "SSL_CERT_FILE",
@@ -493,6 +495,27 @@ def test_default_wiring_passes_max_iterations_to_the_agent(
     log_line, error_line = captured.err.splitlines()
     assert " ERROR assistant.agent run_failed error_type=MaxIterationsError" in log_line
     assert error_line == "Error: Stopped after 1 model calls without a final answer."
+
+
+@pytest.mark.usefixtures("valid_env")
+def test_default_wiring_passes_max_tool_output_chars_to_the_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """MAX_TOOL_OUTPUT_CHARS from the environment reaches the Agent built by the CLI."""
+    monkeypatch.setenv("MAX_TOOL_OUTPUT_CHARS", "100")
+    # The calculator echoes a 150-digit integer back unchanged; this relies on that staying
+    # under its expression-length and result-size limits.
+    digits = 150
+    assert digits <= MAX_EXPRESSION_LENGTH
+    request = tool_request("calculator", {"expression": "9" * digits})
+    fake_llm = FakeLLM([tool_response(request), text_response("done")])
+    monkeypatch.setattr(cli, "build_llm_client", lambda _s: fake_llm)
+
+    code = cli.main(["hi"])
+
+    assert code == cli.EXIT_OK
+    content = fake_llm.calls[1].messages[-1].tool_results[0].content
+    assert content == "9" * 100 + f"\n[truncated {digits - 100} characters]"
 
 
 @pytest.mark.usefixtures("valid_env")

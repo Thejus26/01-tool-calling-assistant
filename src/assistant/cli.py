@@ -69,7 +69,12 @@ def _build_agent(settings: Settings, http: httpx.Client) -> Agent:
     """Wire LLM client, default tool registry, and Agent from settings."""
     llm = build_llm_client(settings)
     registry = build_default_registry(settings, http)
-    return Agent(llm, registry, max_iterations=settings.max_iterations)
+    return Agent(
+        llm,
+        registry,
+        max_iterations=settings.max_iterations,
+        max_tool_output_chars=settings.max_tool_output_chars,
+    )
 
 
 def _report(exc: AssistantError) -> int:
