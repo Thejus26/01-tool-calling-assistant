@@ -72,3 +72,10 @@ Streaming output, colors, command history, config files other than `.env`, a web
 ## Deviations (fill in after implementation)
 | ID | Spec said | What was done | Why |
 |---|---|---|---|
+| D1 | `_build_agent(settings)` creates and owns the HTTP client | `_build_agent(settings, http)` takes the client; `main` creates it and closes it in `try/finally` | `main` must close the client even if `build_llm_client` raises, and tests need to observe the client |
+| D2 | `agent_factory` replaces the agent wiring | The factory path skips `_build_agent` and creates no HTTP client | Injected fake agents need no network client, so nothing can leak |
+| D3 | Logging "configured once" | `basicConfig(..., force=True)` | Repeated `main()` calls (tests) must each apply their own level |
+| D4 | Not specified: blank question | `main([""])` / `main(["  "])` prints `Error: the question must not be blank.` and returns `EXIT_ERROR` (1) before any wiring | `Agent.run` raises a plain `ValueError` on blank input, which would surface as a traceback |
+| D5 | Not specified: HTTP client construction failure | `OSError`/`ValueError`/`ImportError`/`httpx.InvalidURL` from `httpx.Client(...)` prints a fixed `Error: could not create the HTTP client; ...` and returns `EXIT_CONFIG` (2) | The raw message can echo proxy credentials; expected errors must not show tracebacks |
+| D6 | Not specified: console encoding | `main` reconfigures stdout/stderr with `errors="replace"` | Redirected output on Windows is cp1252; a model answer with `→` or emoji would otherwise crash after the paid call |
+| D7 | Error handling per mode | One `_report(exc) -> int` helper prints `Error: ...` and maps the code for both modes | Removes eight near-identical handlers; catch order (Config, MaxIterations, LLM, other) preserved via `isinstance` order |
