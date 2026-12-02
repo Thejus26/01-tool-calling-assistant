@@ -116,11 +116,11 @@ Each task is small enough for one branch (`feature/<spec-name>`) and one sitting
 
 ## Phase 7: Wrap-up
 
-- [~] **7.1 `code-audit`** (~1.5h) · depends on all code tasks
+- [x] **7.1 `code-audit`** (~1.5h) · depends on all code tasks · done 2026-12-02
   Run `/cleanup check` and the `code-scanner` agent over the whole project, then fix the findings.
   *Done when:* no critical findings remain, and `pytest`, `ruff check`, `ruff format --check` and `mypy src` are all clean.
 
-- [ ] **7.2 `learning-notes`** (~1.0h) · depends on 7.1
+- [x] **7.2 `learning-notes`** (~1.0h) · depends on 7.1 · done 2026-12-02
   Fill the README "what failed / what I learned" section. Set `Status` in `project-overview.md` to complete and mark project 01 as done in the root `README.md` progress table.
   *Done when:* the notes name at least three real problems hit while building and how each was resolved.
 
@@ -183,5 +183,5 @@ flowchart LR
 | 4 Agent loop | 3 | 3 |
 | 5 Real LLM & CLI | 3 | 3 |
 | 6 Third tool & hardening | 4 | 4 |
-| 7 Wrap-up | 2 | 0 |
-| **Total** | **19** | **17** |
+| 7 Wrap-up | 2 | 2 |
+| **Total** | **19** | **19** |

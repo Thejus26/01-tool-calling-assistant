@@ -1,7 +1,7 @@
 # Project Overview: 01. Tool-calling assistant from scratch
 
 - **Level:** Beginner
-- **Status:** Not started
+- **Status:** Complete
 - **Part of:** Agentic AI Learning Projects (see `../../README.md`)
 
 ## Purpose
@@ -38,8 +38,8 @@ What every agent framework is actually doing under the hood.
 - Notes in `../README.md` on what failed and what was learned
 
 ## Open questions
-- Which LLM provider/model to use?
-- Which tools to implement first?
+- **LLM provider/model**: Groq (`https://api.groq.com/openai/v1/chat/completions`) via `httpx`, default model `openai/gpt-oss-120b`.
+- **Tools**: `calculator` (AST-based arithmetic), `get_weather` (Open-Meteo geocoding + forecast), and `web_search` (Tavily, registered when `SEARCH_API_KEY` is set).
 
 ## Next project
 `02-react-research-agent` builds on this loop by adding reasoning traces and multi-step lookups.
