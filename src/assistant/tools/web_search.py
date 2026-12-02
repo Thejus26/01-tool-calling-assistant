@@ -7,7 +7,6 @@ bounded, but never executed, followed or interpreted.
 from __future__ import annotations
 
 import logging
-import unicodedata
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -15,6 +14,7 @@ import httpx
 
 from assistant.errors import ConfigError, InvalidArgumentsError, ToolExecutionError
 from assistant.models import ToolSchema
+from assistant.tools._text import clean_text, sanitize
 from assistant.tools.registry import ToolFunction
 
 logger = logging.getLogger(__name__)
@@ -32,28 +32,6 @@ _MAX_ITEMS_SCANNED = 50  # the provider returns at most 20; this bounds work on 
 _TRUNCATION_MARKER = "\n[truncated]"
 _UNEXPECTED = "Search service returned an unexpected response."
 
-# Unicode categories removed from web text: format characters (zero-width space, bidi controls,
-# tag characters), surrogates, private use and unassigned code points. Control characters become
-# spaces. ZWJ/ZWNJ are format characters too; see `_joins_letter` for when they are kept.
-_DROPPED_CATEGORIES = frozenset({"Cf", "Cs", "Co", "Cn"})
-_JOINERS = frozenset({0x200C, 0x200D})
-# Invisible characters that are NOT format characters, so the category check misses them:
-# combining grapheme joiner, Hangul fillers, Khmer inherent vowels, Mongolian and general
-# variation selectors, Braille blank. They can carry hidden text, so they are removed as well.
-_HIDDEN_RANGES = (
-    (0x034F, 0x034F),
-    (0x115F, 0x1160),
-    (0x17B4, 0x17B5),
-    (0x180B, 0x180F),
-    (0x2800, 0x2800),
-    (0x3164, 0x3164),
-    (0xFE00, 0xFE0F),
-    (0xFFA0, 0xFFA0),
-    (0xE0100, 0xE01EF),
-)
-_HIDDEN_CODE_POINTS = frozenset(
-    code for low, high in _HIDDEN_RANGES for code in range(low, high + 1)
-)
 _ALLOWED_URL_SCHEMES = frozenset({"http", "https"})
 # Characters that RFC 3986 does not allow in a URL. A backslash is the dangerous one: browsers
 # treat it as a slash, `urllib` does not, so the two disagree about the host.
@@ -84,49 +62,6 @@ SCHEMA = ToolSchema(
 )
 
 
-def _joins_letter(previous: str) -> bool:
-    """Return True when a joiner after `previous` is meaningful text, not a hidden channel.
-
-    ZWJ and ZWNJ are needed in Indic scripts (for example Malayalam chillu letters) and Persian,
-    where they directly follow a non-ASCII letter or mark. Anywhere else (after ASCII, after
-    another joiner, between emoji, at the start, or after any character that was removed) they
-    are dropped, which also splits emoji ZWJ sequences.
-    """
-    return bool(previous) and not previous.isascii() and unicodedata.category(previous)[0] in "LM"
-
-
-def _keep(char: str, previous: str) -> str:
-    """Return what to emit for `char`: itself, a space, or "" when it is removed.
-
-    `previous` is what was emitted for the previous character ("" when that one was removed).
-    """
-    category = unicodedata.category(char)
-    if category == "Cc":
-        return " "
-    code = ord(char)
-    if code in _JOINERS:
-        return char if _joins_letter(previous) else ""
-    if category in _DROPPED_CATEGORIES or code in _HIDDEN_CODE_POINTS:
-        return ""
-    return char
-
-
-def _sanitize(text: str, scan_limit: int) -> str:
-    """Drop control and invisible characters from the first `scan_limit` chars; collapse spaces."""
-    kept: list[str] = []
-    previous = ""
-    for char in text[:scan_limit]:
-        previous = _keep(char, previous)
-        kept.append(previous)
-    return " ".join("".join(kept).split())
-
-
-def _clean_text(text: str, limit: int) -> str:
-    """Sanitize `text` and cap it at `limit` characters."""
-    # Scan a bounded prefix so a huge provider field cannot make this slow.
-    return _sanitize(text, limit * 8)[:limit].rstrip()
-
-
 def _clean_url(url: str) -> str | None:
     """Return a cleaned http(s) URL, or None when the value is not a usable single URL.
 
@@ -138,7 +73,7 @@ def _clean_url(url: str) -> str | None:
     """
     if len(url) > URL_MAX_RAW_CHARS:
         return None
-    clean = _sanitize(url, URL_MAX_RAW_CHARS)
+    clean = sanitize(url, URL_MAX_RAW_CHARS)
     if not clean or len(clean) > URL_MAX_CHARS or " " in clean:
         return None
     if any(char in _INVALID_URL_CHARS for char in clean):
@@ -161,7 +96,7 @@ def _validate_query(query: object) -> str:
     Emptiness is judged on the cleaned text (so a query of only invisible characters is rejected),
     but the original stripped query is what is sent: the model chose it, and it is not shown back.
     """
-    if not isinstance(query, str) or not _clean_text(query, QUERY_MAX_CHARS):
+    if not isinstance(query, str) or not clean_text(query, QUERY_MAX_CHARS):
         raise InvalidArgumentsError("query must be a non-empty string.")
     clean = query.strip()
     if len(clean) > QUERY_MAX_CHARS:
@@ -201,12 +136,12 @@ def _format_result(item: object, index: int) -> str | None:
     content = item.get("content")
     if not isinstance(title, str) or not isinstance(url, str):
         return None
-    clean_title = _clean_text(title, TITLE_MAX_CHARS)
+    clean_title = clean_text(title, TITLE_MAX_CHARS)
     clean_url = _clean_url(url)
     if not clean_title or clean_url is None:
         return None
     lines = [f"{index}. {clean_title}", f"   {clean_url}"]
-    snippet = _clean_text(content, SNIPPET_MAX_CHARS) if isinstance(content, str) else ""
+    snippet = clean_text(content, SNIPPET_MAX_CHARS) if isinstance(content, str) else ""
     if snippet:
         lines.append(f"   {snippet}")
     return "\n".join(lines)
@@ -236,7 +171,7 @@ def _fit_to_budget(blocks: list[str]) -> str:
 def _format_results(results: list[Any], query: str, max_results: int) -> str:
     """Format provider results into a numbered plain-text list within the output budget."""
     if not results:
-        return f"No results found for '{_clean_text(query, QUERY_MAX_CHARS)}'."
+        return f"No results found for '{clean_text(query, QUERY_MAX_CHARS)}'."
 
     blocks: list[str] = []
     for item in results[:_MAX_ITEMS_SCANNED]:

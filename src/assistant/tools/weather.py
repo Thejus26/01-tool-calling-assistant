@@ -8,6 +8,7 @@ import httpx
 
 from assistant.errors import InvalidArgumentsError, ToolExecutionError
 from assistant.models import ToolSchema
+from assistant.tools._text import clean_text
 from assistant.tools.registry import ToolFunction
 
 logger = logging.getLogger(__name__)
@@ -96,8 +97,12 @@ def _is_number(
 
 
 def _clip(text: str) -> str:
-    """Cap server-supplied text before it reaches the model's context."""
-    return text[:MAX_LABEL_CHARS]
+    """Clean and cap server-supplied text before it reaches the model's context.
+
+    Control and invisible characters are removed (the same rule as `web_search`), so a place
+    name cannot carry a newline, bidi controls or hidden text.
+    """
+    return clean_text(text, MAX_LABEL_CHARS)
 
 
 def _validate_city(city: object) -> str:
@@ -156,9 +161,12 @@ def _geocode(client: httpx.Client, city: str, timeout_s: float) -> tuple[str, fl
     if not _is_number(latitude, low=-90, high=90) or not _is_number(longitude, low=-180, high=180):
         raise ToolExecutionError(_UNEXPECTED)
     country = place.get("country")
-    label = _clip(name.strip())
-    if isinstance(country, str) and country.strip():
-        label = f"{label}, {_clip(country.strip())}"
+    label = _clip(name)
+    if not label:  # the name held only control or invisible characters
+        raise ToolExecutionError(_UNEXPECTED)
+    country_label = _clip(country) if isinstance(country, str) else ""
+    if country_label:
+        label = f"{label}, {country_label}"
     return label, float(latitude), float(longitude)
 
 
