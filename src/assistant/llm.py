@@ -8,13 +8,18 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
 import httpx
 
-from assistant.config import Settings
+from assistant.config import (
+    DEFAULT_MAX_RETRIES,
+    DEFAULT_RETRY_BASE_DELAY_S,
+    Settings,
+)
 from assistant.errors import APIError, ConfigError, LLMError, LLMTimeoutError
 from assistant.models import LLMResponse, Message, ToolRequest, ToolSchema
 
@@ -290,6 +295,84 @@ class GroqClient:
         return APIError(text, status_code=status, retryable=retryable)
 
 
+MAX_RETRY_DELAY_S = 30.0
+_MAX_BACKOFF_EXPONENT = 30  # 2**30 * any sane base is far above the cap; avoids huge ints
+
+
+class RetryingLLMClient:
+    """`LLMClient` wrapper that retries retryable `LLMError`s with exponential backoff.
+
+    Deliberate simplifications: no jitter (single client, single user), no `Retry-After`
+    handling, and no total deadline across attempts (each attempt has its own timeout).
+    """
+
+    def __init__(
+        self,
+        inner: LLMClient,
+        *,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        base_delay_s: float = DEFAULT_RETRY_BASE_DELAY_S,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        """Wrap `inner` with bounded exponential-backoff retries."""
+        if max_retries < 0:
+            raise ConfigError(f"max_retries must be at least 0, got {max_retries}.")
+        if not (math.isfinite(base_delay_s) and base_delay_s > 0):
+            raise ConfigError(f"base_delay_s must be a finite number above 0, got {base_delay_s}.")
+        self._inner = inner
+        self._max_retries = max_retries
+        self._base_delay_s = base_delay_s
+        self._sleep = sleep
+
+    @property
+    def inner(self) -> LLMClient:
+        """The wrapped client."""
+        return self._inner
+
+    @property
+    def max_retries(self) -> int:
+        """Retries after the first attempt (total attempts = 1 + this)."""
+        return self._max_retries
+
+    @property
+    def base_delay_s(self) -> float:
+        """Delay before the first retry; doubles each time up to `MAX_RETRY_DELAY_S`."""
+        return self._base_delay_s
+
+    def send(
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[ToolSchema],
+        *,
+        system: str | None = None,
+    ) -> LLMResponse:
+        """Send `messages` via `inner`, retrying retryable `LLMError`s up to `max_retries`."""
+        for attempt in range(self._max_retries + 1):
+            try:
+                return self._inner.send(messages, tools, system=system)
+            except LLMError as exc:
+                if not exc.retryable or attempt >= self._max_retries:
+                    raise
+                # The exponent is clamped so a huge MAX_RETRIES cannot overflow the float math.
+                delay = min(
+                    self._base_delay_s * (2 ** min(attempt, _MAX_BACKOFF_EXPONENT)),
+                    MAX_RETRY_DELAY_S,
+                )
+                logger.warning(
+                    "llm_retry attempt=%d/%d delay_s=%.1f error_type=%s",
+                    attempt + 1,
+                    self._max_retries,
+                    delay,
+                    type(exc).__name__,
+                )
+                self._sleep(delay)
+        raise AssertionError("unreachable")  # pragma: no cover
+
+
 def build_llm_client(settings: Settings) -> LLMClient:
     """Build the LLM client for the configured provider (Groq)."""
-    return GroqClient(settings)
+    return RetryingLLMClient(
+        GroqClient(settings),
+        max_retries=settings.max_retries,
+        base_delay_s=settings.retry_base_delay_s,
+    )

@@ -35,6 +35,8 @@ def _isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         "MAX_ITERATIONS",
         "LLM_TIMEOUT_S",
         "TOOL_TIMEOUT_S",
+        "MAX_RETRIES",
+        "RETRY_BASE_DELAY_S",
         "SEARCH_API_KEY",  # a real key in the shell would add a third tool
         # a real httpx.Client reads these when it is built
         "SSL_CERT_FILE",

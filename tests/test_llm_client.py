@@ -12,6 +12,7 @@ from assistant.llm import (
     GROQ_CHAT_URL,
     GroqClient,
     LLMClient,
+    RetryingLLMClient,
     _parse_response,
     _to_wire_messages,
     _to_wire_tools,
@@ -538,5 +539,6 @@ def test_build_llm_client_satisfies_protocol(monkeypatch: pytest.MonkeyPatch) ->
     for name in ("SSL_CERT_FILE", "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"):
         monkeypatch.delenv(name, raising=False)  # keep the real httpx.Client environment-proof
     client: LLMClient = build_llm_client(SETTINGS)
-    assert isinstance(client, GroqClient)
+    assert isinstance(client, RetryingLLMClient)
+    assert isinstance(client.inner, GroqClient)
     assert callable(client.send)

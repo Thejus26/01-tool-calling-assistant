@@ -9,6 +9,8 @@ from assistant import config
 from assistant.config import (
     DEFAULT_LLM_TIMEOUT_S,
     DEFAULT_MAX_ITERATIONS,
+    DEFAULT_MAX_RETRIES,
+    DEFAULT_RETRY_BASE_DELAY_S,
     DEFAULT_TOOL_TIMEOUT_S,
     Settings,
     load_settings,
@@ -32,11 +34,25 @@ def test_minimal_env_returns_defaults() -> None:
     assert settings.max_iterations == DEFAULT_MAX_ITERATIONS == 10
     assert settings.llm_timeout_s == DEFAULT_LLM_TIMEOUT_S == 30.0
     assert settings.tool_timeout_s == DEFAULT_TOOL_TIMEOUT_S == 10.0
+    assert settings.max_retries == DEFAULT_MAX_RETRIES == 3
+    assert settings.retry_base_delay_s == DEFAULT_RETRY_BASE_DELAY_S == 1.0
 
 
 def test_all_variables_set_returns_overrides_with_right_types() -> None:
     """Every variable overridden: values are parsed to int and float."""
-    settings = load_settings(_env(MAX_ITERATIONS="5", LLM_TIMEOUT_S="12.5", TOOL_TIMEOUT_S="3"))
+    settings = load_settings(
+        _env(
+            MAX_ITERATIONS="5",
+            LLM_TIMEOUT_S="12.5",
+            TOOL_TIMEOUT_S="3",
+            MAX_RETRIES="2",
+            RETRY_BASE_DELAY_S="0.5",
+        )
+    )
+    assert settings.max_retries == 2
+    assert isinstance(settings.max_retries, int)
+    assert settings.retry_base_delay_s == 0.5
+    assert isinstance(settings.retry_base_delay_s, float)
     assert settings.model_name == "test-model"
     assert settings.api_key == FAKE_KEY
     assert settings.max_iterations == 5
@@ -95,10 +111,25 @@ def test_values_are_stripped() -> None:
 
 def test_blank_optional_numbers_use_defaults() -> None:
     """`MAX_ITERATIONS=` (blank, as in a half-edited .env) falls back to the default."""
-    settings = load_settings(_env(MAX_ITERATIONS="", LLM_TIMEOUT_S=" ", TOOL_TIMEOUT_S=""))
+    settings = load_settings(
+        _env(
+            MAX_ITERATIONS="",
+            LLM_TIMEOUT_S=" ",
+            TOOL_TIMEOUT_S="",
+            MAX_RETRIES=" ",
+            RETRY_BASE_DELAY_S="",
+        )
+    )
     assert settings.max_iterations == DEFAULT_MAX_ITERATIONS
     assert settings.llm_timeout_s == DEFAULT_LLM_TIMEOUT_S
     assert settings.tool_timeout_s == DEFAULT_TOOL_TIMEOUT_S
+    assert settings.max_retries == DEFAULT_MAX_RETRIES
+    assert settings.retry_base_delay_s == DEFAULT_RETRY_BASE_DELAY_S
+
+
+def test_zero_retries_is_allowed() -> None:
+    """`MAX_RETRIES=0` turns retries off and is valid (the minimum is 0)."""
+    assert load_settings(_env(MAX_RETRIES="0")).max_retries == 0
 
 
 @pytest.mark.parametrize(
@@ -114,6 +145,14 @@ def test_blank_optional_numbers_use_defaults() -> None:
         ("TOOL_TIMEOUT_S", "0", "TOOL_TIMEOUT_S must be greater than 0."),
         ("TOOL_TIMEOUT_S", "nan", "TOOL_TIMEOUT_S must be a finite number, got 'nan'."),
         ("LLM_TIMEOUT_S", "inf", "LLM_TIMEOUT_S must be a finite number, got 'inf'."),
+        ("MAX_RETRIES", "-1", "MAX_RETRIES must be at least 0."),
+        ("MAX_RETRIES", "abc", "MAX_RETRIES must be an integer, got 'abc'."),
+        ("MAX_RETRIES", "1.5", "MAX_RETRIES must be an integer, got '1.5'."),
+        ("RETRY_BASE_DELAY_S", "0", "RETRY_BASE_DELAY_S must be greater than 0."),
+        ("RETRY_BASE_DELAY_S", "-1", "RETRY_BASE_DELAY_S must be greater than 0."),
+        ("RETRY_BASE_DELAY_S", "abc", "RETRY_BASE_DELAY_S must be a number, got 'abc'."),
+        ("RETRY_BASE_DELAY_S", "nan", "RETRY_BASE_DELAY_S must be a finite number, got 'nan'."),
+        ("RETRY_BASE_DELAY_S", "inf", "RETRY_BASE_DELAY_S must be a finite number, got 'inf'."),
     ],
 )
 def test_bad_numbers_raise_with_variable_name(name: str, value: str, message: str) -> None:
@@ -185,6 +224,8 @@ def test_search_api_key_is_the_last_field_so_positional_use_is_not_shifted() -> 
         _env(MAX_ITERATIONS="0"),
         _env(LLM_TIMEOUT_S="-1"),
         _env(TOOL_TIMEOUT_S="nan"),
+        _env(MAX_RETRIES="-1"),
+        _env(RETRY_BASE_DELAY_S="0"),
     ],
 )
 def test_key_never_appears_in_error_messages(env: dict[str, str]) -> None:

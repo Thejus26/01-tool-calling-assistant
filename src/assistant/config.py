@@ -12,6 +12,8 @@ from assistant.errors import ConfigError
 DEFAULT_MAX_ITERATIONS = 10
 DEFAULT_LLM_TIMEOUT_S = 30.0
 DEFAULT_TOOL_TIMEOUT_S = 10.0
+DEFAULT_MAX_RETRIES = 3
+DEFAULT_RETRY_BASE_DELAY_S = 1.0
 
 
 @dataclass(frozen=True)
@@ -23,6 +25,8 @@ class Settings:
     max_iterations: int = DEFAULT_MAX_ITERATIONS
     llm_timeout_s: float = DEFAULT_LLM_TIMEOUT_S
     tool_timeout_s: float = DEFAULT_TOOL_TIMEOUT_S
+    max_retries: int = DEFAULT_MAX_RETRIES
+    retry_base_delay_s: float = DEFAULT_RETRY_BASE_DELAY_S
     search_api_key: str | None = field(default=None, repr=False)  # optional: enables web_search
 
 
@@ -93,4 +97,8 @@ def load_settings(
         max_iterations=_parse_int(env, "MAX_ITERATIONS", DEFAULT_MAX_ITERATIONS, minimum=1),
         llm_timeout_s=_parse_positive_float(env, "LLM_TIMEOUT_S", DEFAULT_LLM_TIMEOUT_S),
         tool_timeout_s=_parse_positive_float(env, "TOOL_TIMEOUT_S", DEFAULT_TOOL_TIMEOUT_S),
+        max_retries=_parse_int(env, "MAX_RETRIES", DEFAULT_MAX_RETRIES, minimum=0),
+        retry_base_delay_s=_parse_positive_float(
+            env, "RETRY_BASE_DELAY_S", DEFAULT_RETRY_BASE_DELAY_S
+        ),
     )
