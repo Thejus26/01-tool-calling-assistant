@@ -1,13 +1,44 @@
-# Current Feature
+# Current Feature: code-audit
 
 ## Status
-Not Started
+In Progress
 
 ## Goals
-<!-- Measurable criteria and deliverables for the active feature. -->
+Task 7.1 (spec: `context/specs/code-audit.md`, branch `feature/code-audit`). A full, independent review of the finished project against `.claude/rules/python-standards.md`, with every critical finding fixed and every other finding fixed or consciously deferred.
+
+### Deliverables
+1. `docs/code-audit.md`: findings by severity, each marked `fixed`, `deferred (reason)`, or `not an issue (reason)`.
+2. Fixes as small commits (one concern each), with regression tests wherever behavior changes.
+3. Non-trivial bugs logged with `/error log` and fixed with `/error fix`.
+4. `context/project-structure.md` updated if it no longer matches the module layout.
+
+### Procedure
+1. **Baseline**: `pytest -q`, `ruff check .`, `ruff format --check .`, `mypy src` all pass (all via `.\.venv\Scripts\python.exe -m ...`).
+2. **`/cleanup check`**: stray `print`/`breakpoint`, unused code, stale TODOs, orphaned modules, bare `except`, unmarked unsafe constructs, secrets, missing hints/docstrings, dependency drift.
+3. **`code-scanner` agent** over `src/` and `tests/` (loop correctness, tool safety, error handling, secrets, logging, tests, scope). Delegate to a subagent to keep context clean.
+4. **Manual checks**:
+   - Secret search of the working tree and project git history (`git log -p -S"<first 6 chars of key>"`, limited to this project's paths); confirm `.env` was never committed.
+   - Any test that would hit the network if its mock were removed.
+   - Layering: no module imports something it must not (see `context/project-structure.md`).
+   - `requirements*.txt` pinned and nothing unused.
+   - No out-of-scope agent frameworks present.
+5. Triage, fix, re-run the gates.
+
+### Definition of Done (test scenarios)
+1. `docs/code-audit.md` exists and every finding has a disposition.
+2. No critical finding remains open.
+3. `pytest -q`, `ruff check .`, `ruff format --check .`, `mypy src` are clean (offline; no real LLM calls).
+4. `/cleanup check` reports no leftover debug output, bare `except`, or unmarked unsafe constructs.
+5. Secret search of the working tree and git history finds no API key.
+6. `context/project-structure.md` matches the actual layout.
 
 ## Notes
-<!-- Design constraints, module boundaries, API behavior, or tool-schema requirements. -->
+- **Out of scope**: new features, performance tuning, rewriting working code for style alone. The demo follow-ups in `spec-roadmap.md` (ambiguous city names, UTF-8 on redirected output, plain-text prompt) stay unscheduled unless the audit surfaces them as real defects.
+- **Modules under audit** (from graphify): `src/assistant/` has `agent.py` (`Agent`, `_loop`, `_dispatch`, `truncate_tool_output`, `summarize_arguments`), `llm.py` (`LLMClient`, `GroqClient`, `RetryingLLMClient`, `build_llm_client`), `models.py`, `errors.py`, `config.py`, `cli.py`, `__main__.py`, and `tools/` (`registry.py`, `calculator.py`, `weather.py`, `web_search.py`). Tests: 21 modules in `tests/` with `FakeLLM` in `tests/fakes.py`; `tests/test_llm_live.py` must stay marked `@pytest.mark.live` and skipped by default.
+- **Errors**: audit fixes must keep the `AssistantError` hierarchy intact. Tool failures are returned to the model as tool results, and `LLMError` / `MaxIterationsError` / `ConfigError` are surfaced to the user by `cli.py` with a non-zero exit.
+- **Git scope**: stage explicit paths inside this project only. Never stage `.venv/`, `.env`, caches, or `graphify-out/`.
+- **Roadmap upkeep**: `spec-roadmap.md` checkboxes and progress table are stale (most tasks done but unticked). Fixing that is a docs change that can ride along with this feature or 7.2.
+- Fill the spec's **Deviations** table after implementation.
 
 ## History
 <!-- Append-only. Keep the 3-5 most recent completed features here; archive older ones to context/feature-history.md. -->

@@ -70,6 +70,7 @@ Principles:
 │       └── tools/
 │           ├── __init__.py
 │           ├── registry.py   # name -> function map, JSON schemas, argument validation
+│           ├── _text.py      # shared cleaning of outside text (control/invisible characters)
 │           ├── calculator.py # safe ast-based arithmetic
 │           ├── weather.py    # weather API lookup
 │           └── web_search.py # web search lookup
@@ -80,6 +81,7 @@ Principles:
 │   ├── test_agent_*.py       # core, dispatch, guards (one file per loop concern)
 │   ├── test_llm_client.py
 │   ├── test_registry.py
+│   ├── test_text.py
 │   └── test_calculator.py    # roughly one test module per source module
 ├── README.md                 # goal and "what failed / what I learned" notes
 ├── pyproject.toml            # ruff, mypy, pytest settings
@@ -104,7 +106,8 @@ Only create a file when a feature needs it. This tree is the target, not a check
 | `models.py` | Shared data types (`Message`, `ToolRequest`, `ToolResult`, `ToolSchema`, `LLMResponse`) | stdlib | everything else in the package |
 | `tools/registry.py` | Hold tool schemas and functions, look up by name, validate arguments, run the tool, convert failures to `ToolError` | `models`, `errors` | `agent`, `llm`, individual tool modules |
 | `tools/__init__.py` | `build_default_registry`: create the registry and register the tools | `tools.registry`, tool modules, `config`, `models` | `agent`, `llm` |
-| `tools/<name>.py` | One tool: a pure function (or a factory taking an HTTP client) plus its JSON schema | `models`, `errors`, `config` | `agent`, `llm`, `registry` |
+| `tools/<name>.py` | One tool: a pure function (or a factory taking an HTTP client) plus its JSON schema | `models`, `errors`, `config`, `tools._text` | `agent`, `llm`, `registry` (the `ToolFunction` type alias is the one exception) |
+| `tools/_text.py` | Clean text from outside services before it reaches the model: drop control and invisible characters, collapse whitespace, cap length | stdlib | everything else in the package |
 | `config.py` | Load `.env`, expose `Settings` and constants | stdlib, `python-dotenv`, `errors` | everything else in the package |
 | `errors.py` | Exception hierarchy | nothing | everything else in the package |
 
