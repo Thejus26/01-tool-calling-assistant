@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from assistant.config import DEFAULT_MAX_ITERATIONS, DEFAULT_MAX_TOOL_OUTPUT_CHARS
-from assistant.errors import LLMError, MaxIterationsError, ToolError
+from assistant.errors import InvalidArgumentsError, LLMError, MaxIterationsError, ToolError
 from assistant.llm import LLMClient
 from assistant.models import Message, ToolRequest, ToolResult
 from assistant.tools.registry import ToolRegistry
@@ -243,6 +243,11 @@ class Agent:
             started = time.perf_counter()
             ok = False
             try:
+                if request.arguments_error is not None:
+                    raise InvalidArgumentsError(
+                        f"Invalid arguments for '{safe_name}': {request.arguments_error}.",
+                        tool_name=safe_name,
+                    )
                 content = self._registry.execute(request.name, request.arguments)
                 ok = True
             except ToolError as exc:

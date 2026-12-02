@@ -12,7 +12,7 @@ import httpx
 from assistant.agent import Agent
 from assistant.config import Settings, load_settings
 from assistant.errors import AssistantError, ConfigError, LLMError, MaxIterationsError
-from assistant.llm import build_llm_client
+from assistant.llm import LLMClient, build_llm_client
 from assistant.tools import build_default_registry
 
 EXIT_OK = 0
@@ -65,9 +65,15 @@ def _configure_logging(verbose: bool) -> None:
     )
 
 
-def _build_agent(settings: Settings, http: httpx.Client) -> Agent:
-    """Wire LLM client, default tool registry, and Agent from settings."""
-    llm = build_llm_client(settings)
+def _close_llm(llm: LLMClient | None) -> None:
+    """Close the LLM client's HTTP connections when it has a `close()` method."""
+    close = getattr(llm, "close", None)
+    if callable(close):
+        close()
+
+
+def _build_agent(settings: Settings, http: httpx.Client, llm: LLMClient) -> Agent:
+    """Wire the LLM client, default tool registry, and Agent from settings."""
     registry = build_default_registry(settings, http)
     return Agent(
         llm,
@@ -173,11 +179,14 @@ def main(
             file=sys.stderr,
         )
         return EXIT_CONFIG
+    llm: LLMClient | None = None
     try:
         try:
-            agent = _build_agent(settings, http)
+            llm = build_llm_client(settings)
+            agent = _build_agent(settings, http, llm)
         except ConfigError as exc:
             return _report(exc)
         return _run(agent, args.question)
     finally:
+        _close_llm(llm)
         http.close()

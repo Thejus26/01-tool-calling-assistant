@@ -110,32 +110,36 @@ def _reject_constant(name: str) -> Any:
     raise ValueError(f"unsupported JSON constant {name}")
 
 
-def _parse_arguments(raw: Any, tool_name: str) -> dict[str, Any]:
-    """Return tool arguments as a dict; the API sends a JSON string."""
+def _parse_arguments(raw: Any) -> tuple[dict[str, Any], str | None]:
+    """Return `(arguments, error)`; the API sends the arguments as a JSON string.
+
+    A bad value is not an API failure: `error` says what is wrong and `arguments` is empty, so
+    the agent can hand the problem back to the model as a tool result.
+    """
     if raw is None:
-        return {}
+        return {}, None
     if isinstance(raw, dict):
-        return raw
+        return raw, None
     if not isinstance(raw, str):
-        raise LLMError(f"Tool call '{tool_name}' has arguments of an unexpected type.")
+        return {}, "the arguments have an unexpected type; send a JSON object"
     if not raw.strip():
-        return {}
+        return {}, None
     try:
         parsed = json.loads(raw, parse_constant=_reject_constant)
-    except (ValueError, RecursionError) as exc:  # JSONDecodeError is a ValueError
-        raise LLMError(f"Tool call '{tool_name}' has arguments that are not valid JSON.") from exc
+    except (ValueError, RecursionError):  # JSONDecodeError is a ValueError
+        return {}, "the arguments are not valid JSON; send a JSON object"
     if parsed is None:
-        return {}
+        return {}, None
     if not isinstance(parsed, dict):
-        raise LLMError(f"Tool call '{tool_name}' arguments must be a JSON object.")
-    return parsed
+        return {}, "the arguments must be a JSON object"
+    return parsed, None
 
 
 def _parse_response(payload: dict[str, Any]) -> LLMResponse:
     """Turn a chat-completions payload into an `LLMResponse`.
 
-    Raises `APIError` when the payload lacks the expected fields and `LLMError` when a tool
-    call's arguments are not a JSON object.
+    Raises `APIError` when the payload lacks the expected fields. A tool call whose arguments
+    are not a JSON object is kept, with `arguments_error` set, so the model can correct it.
     """
     try:
         message = payload["choices"][0]["message"]
@@ -150,11 +154,13 @@ def _parse_response(payload: dict[str, Any]) -> LLMResponse:
             if not isinstance(name, str):
                 raise TypeError("tool name must be a string")
             call_id = call.get("id") or f"call_{index}"
+            arguments, arguments_error = _parse_arguments(function.get("arguments"))
             requests.append(
                 ToolRequest(
                     id=str(call_id),
                     name=name,
-                    arguments=_parse_arguments(function.get("arguments"), name),
+                    arguments=arguments,
+                    arguments_error=arguments_error,
                 )
             )
     except (KeyError, IndexError, TypeError, AttributeError) as exc:
@@ -194,6 +200,7 @@ class GroqClient:
         self._model = settings.model_name
         self._api_key = key
         self._timeout_s = settings.llm_timeout_s
+        self._owns_http = http is None
         try:
             self._http = http if http is not None else httpx.Client()
         except (OSError, ValueError, ImportError, httpx.InvalidURL):
@@ -206,6 +213,11 @@ class GroqClient:
     def __repr__(self) -> str:
         """Show the model only; never the API key."""
         return f"GroqClient(model={self._model!r})"
+
+    def close(self) -> None:
+        """Close the HTTP client this object created; a client passed in as `http` is left open."""
+        if self._owns_http:
+            self._http.close()
 
     def send(
         self,
@@ -328,6 +340,12 @@ class RetryingLLMClient:
     def inner(self) -> LLMClient:
         """The wrapped client."""
         return self._inner
+
+    def close(self) -> None:
+        """Close the wrapped client if it has a `close()` method."""
+        close = getattr(self._inner, "close", None)
+        if callable(close):
+            close()
 
     @property
     def max_retries(self) -> int:

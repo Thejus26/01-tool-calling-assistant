@@ -167,12 +167,37 @@ def test_parse_response_generates_missing_ids_and_accepts_blank_arguments() -> N
         '{"x": Infinity}',
     ],
 )
-def test_parse_response_bad_arguments_raise_plain_llm_error(arguments: Any) -> None:
+def test_parse_response_bad_arguments_are_kept_with_an_error(arguments: Any) -> None:
     call = {"id": "c1", "function": {"name": "t", "arguments": arguments}}
-    with pytest.raises(LLMError) as excinfo:
-        _parse_response(_completion({"content": None, "tool_calls": [call]}))
-    assert type(excinfo.value) is LLMError
-    assert excinfo.value.retryable is False
+    response = _parse_response(_completion({"content": None, "tool_calls": [call]}))
+    (request,) = response.tool_requests
+    assert (request.id, request.name, request.arguments) == ("c1", "t", {})
+    assert request.arguments_error
+
+
+def test_parse_response_good_arguments_have_no_error() -> None:
+    call = {"id": "c1", "function": {"name": "t", "arguments": '{"a": 1}'}}
+    response = _parse_response(_completion({"content": None, "tool_calls": [call]}))
+    assert response.tool_requests == (ToolRequest("c1", "t", {"a": 1}),)
+    assert response.tool_requests[0].arguments_error is None
+
+
+def test_bad_arguments_alongside_a_good_call_keep_both_requests() -> None:
+    calls = [
+        {"id": "c1", "function": {"name": "t", "arguments": "{oops"}},
+        {"id": "c2", "function": {"name": "t", "arguments": '{"a": 1}'}},
+    ]
+    response = _parse_response(_completion({"content": None, "tool_calls": calls}))
+    assert [r.id for r in response.tool_requests] == ["c1", "c2"]
+    assert response.tool_requests[0].arguments_error is not None
+    assert response.tool_requests[1].arguments_error is None
+
+
+def test_echoing_a_bad_arguments_request_sends_valid_json() -> None:
+    request = ToolRequest("c1", "t", {}, arguments_error="the arguments are not valid JSON")
+    history = [Message.user("hi"), Message.assistant("", (request,))]
+    (_, assistant) = _to_wire_messages(history)
+    assert assistant["tool_calls"][0]["function"]["arguments"] == "{}"
 
 
 @pytest.mark.parametrize("arguments", [None, "null", "", "  "])
@@ -296,13 +321,11 @@ def test_deeply_nested_error_body_still_gives_api_error_with_status() -> None:
     assert excinfo.value.retryable is True
 
 
-def test_invalid_argument_json_from_send_raises_llm_error() -> None:
+def test_invalid_argument_json_from_send_returns_a_request_with_an_error() -> None:
     call = {"id": "c1", "function": {"name": "t", "arguments": "{oops"}}
     client = _client(_json_handler(200, _completion({"content": None, "tool_calls": [call]})))
-    with pytest.raises(LLMError) as excinfo:
-        client.send([Message.user("hi")], [CALC])
-    assert type(excinfo.value) is LLMError
-    assert excinfo.value.retryable is False
+    response = client.send([Message.user("hi")], [CALC])
+    assert response.tool_requests[0].arguments_error is not None
 
 
 def test_non_json_error_body_still_raises_api_error() -> None:
@@ -542,3 +565,52 @@ def test_build_llm_client_satisfies_protocol(monkeypatch: pytest.MonkeyPatch) ->
     assert isinstance(client, RetryingLLMClient)
     assert isinstance(client.inner, GroqClient)
     assert callable(client.send)
+    client.close()
+
+
+def test_groq_client_close_closes_the_http_client_it_created(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("SSL_CERT_FILE", "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+    client = GroqClient(SETTINGS)
+    http = client._http
+    assert not http.is_closed
+
+    client.close()
+
+    assert http.is_closed
+
+
+def test_groq_client_close_leaves_a_caller_supplied_http_client_open() -> None:
+    http = httpx.Client(transport=httpx.MockTransport(_json_handler(200, _completion({}))))
+    GroqClient(SETTINGS, http=http).close()
+    assert not http.is_closed
+    http.close()
+
+
+def test_retrying_client_close_closes_the_wrapped_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("SSL_CERT_FILE", "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+    client = build_llm_client(SETTINGS)
+    assert isinstance(client, RetryingLLMClient)
+    assert isinstance(client.inner, GroqClient)
+    http = client.inner._http
+
+    client.close()
+
+    assert http.is_closed
+
+
+def test_retrying_client_close_ignores_a_wrapped_client_without_close() -> None:
+    class NoClose:
+        def send(
+            self,
+            messages: Any,
+            tools: Any,
+            *,
+            system: str | None = None,
+        ) -> Any:  # pragma: no cover - never called
+            raise AssertionError
+
+    RetryingLLMClient(NoClose()).close()

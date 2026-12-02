@@ -552,6 +552,51 @@ def test_http_client_closed_when_an_unexpected_bug_propagates(
     assert http_clients[0].is_closed
 
 
+class _ClosableLLM(FakeLLM):
+    """A scripted LLM that records `close()` calls, like the real clients."""
+
+    closes = 0
+
+    def close(self) -> None:
+        self.closes += 1
+
+
+@pytest.mark.usefixtures("valid_env")
+def test_llm_client_closed_after_main_returns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The LLM client's connections are closed when main returns."""
+    llm = _ClosableLLM([text_response("done")])
+    monkeypatch.setattr(cli, "build_llm_client", lambda _s: llm)
+
+    assert cli.main(["hi"]) == cli.EXIT_OK
+    assert llm.closes == 1
+
+
+@pytest.mark.usefixtures("valid_env")
+def test_llm_client_closed_when_the_tool_registry_cannot_be_built(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A bad search key fails after the LLM client exists; it is still closed."""
+    monkeypatch.setenv("SEARCH_API_KEY", "tvly-…QWERTY")
+    llm = _ClosableLLM([])
+    monkeypatch.setattr(cli, "build_llm_client", lambda _s: llm)
+
+    assert cli.main(["hi"]) == cli.EXIT_CONFIG
+    assert llm.closes == 1
+
+
+@pytest.mark.usefixtures("valid_env")
+def test_llm_client_closed_when_an_unexpected_bug_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An unexpected exception is not swallowed, and the LLM client is still closed."""
+    llm = _ClosableLLM([RuntimeError("bug")])
+    monkeypatch.setattr(cli, "build_llm_client", lambda _s: llm)
+
+    with pytest.raises(RuntimeError, match="bug"):
+        cli.main(["hi"])
+    assert llm.closes == 1
+
+
 @pytest.mark.usefixtures("valid_env")
 def test_http_client_creation_failure_is_a_clean_config_error(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

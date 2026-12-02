@@ -10,7 +10,7 @@ import pytest
 from assistant.agent import Agent
 from assistant.config import DEFAULT_MAX_ITERATIONS
 from assistant.errors import APIError, LLMError, MaxIterationsError, ToolExecutionError
-from assistant.models import LLMResponse, Message, ToolSchema
+from assistant.models import LLMResponse, Message, ToolRequest, ToolSchema
 from assistant.tools.registry import ToolRegistry
 from tests.fakes import (
     FakeLLMFactory,
@@ -99,6 +99,61 @@ def test_invalid_arguments_return_error_and_never_call_the_tool(
     assert tools.calls == []
     assert agent.history[2].tool_results[0].is_error
     assert_history_valid(agent.history)
+
+
+def test_unparseable_arguments_return_error_and_the_loop_continues(
+    make_fake_llm: FakeLLMFactory,
+) -> None:
+    tools = Tools()
+    broken = ToolRequest("r1", "calculator", {}, arguments_error="the arguments are not valid JSON")
+    fake = make_fake_llm([tool_response(broken), text_response("recovered")])
+    agent = Agent(fake, tools.registry)
+
+    assert agent.run("calc") == "recovered"
+
+    assert tools.calls == []
+    result = agent.history[2].tool_results[0]
+    assert result.is_error
+    assert "not valid JSON" in result.content
+    assert_history_valid(agent.history)
+
+
+def test_unparseable_arguments_do_not_stop_earlier_or_later_requests(
+    make_fake_llm: FakeLLMFactory,
+) -> None:
+    tools = Tools()
+    broken = ToolRequest("r2", "calculator", {}, arguments_error="the arguments are not valid JSON")
+    fake = make_fake_llm(
+        [
+            tool_response(
+                tool_request("calculator", {"expression": "1+1"}, id="r1"),
+                broken,
+                tool_request("calculator", {"expression": "2+2"}, id="r3"),
+            ),
+            text_response("done"),
+        ]
+    )
+    agent = Agent(fake, tools.registry)
+
+    assert agent.run("calc") == "done"
+
+    assert tools.calls == ["1+1", "2+2"]
+    assert [r.is_error for r in agent.history[2].tool_results] == [False, True, False]
+    assert_history_valid(agent.history)
+
+
+def test_unparseable_arguments_with_a_hostile_tool_name_stay_single_line(
+    make_fake_llm: FakeLLMFactory,
+) -> None:
+    tools = Tools()
+    broken = ToolRequest("r1", "bad\nname", {}, arguments_error="the arguments are not valid JSON")
+    fake = make_fake_llm([tool_response(broken), text_response("ok")])
+    agent = Agent(fake, tools.registry)
+
+    assert agent.run("go") == "ok"
+
+    content = agent.history[2].tool_results[0].content
+    assert "\n" not in content
 
 
 def test_failing_request_does_not_stop_the_others_in_the_same_turn(

@@ -20,11 +20,17 @@ class ToolSchema:
 
 @dataclass(frozen=True)
 class ToolRequest:
-    """A tool call requested by the model."""
+    """A tool call requested by the model.
+
+    `arguments_error` is set when the model's arguments could not be parsed into a JSON object.
+    `arguments` is then empty, and the agent returns the error to the model instead of running
+    the tool.
+    """
 
     id: str
     name: str
     arguments: dict[str, Any]
+    arguments_error: str | None = None
 
 
 @dataclass(frozen=True)
